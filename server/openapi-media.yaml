@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: VideoCheak 视频上传与资源管理
+  version: 0.1.0
+  description: 模块二接口；错误码和状态约定见 docs/02-视频上传与资源管理模块接口速查.md。
+servers:
+  - url: /api/v1
+paths:
+  /videos/uploads:
+    post:
+      summary: 创建或恢复上传会话
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientRequestId, fileName, sizeBytes, contentType]
+              properties:
+                clientRequestId: {type: string, format: uuid}
+                fileName: {type: string, maxLength: 255}
+                sizeBytes: {type: integer, format: int64, minimum: 1}
+                contentType: {type: string}
+                clientFingerprint: {type: string, nullable: true}
+      responses:
+        '201': {$ref: '#/components/responses/UploadResponse'}
+        '200': {$ref: '#/components/responses/UploadResponse'}
+  /videos/uploads/{uploadId}:
+    parameters: [{in: path, name: uploadId, required: true, schema: {type: string}}]
+    get:
+      summary: 查询上传状态与分片
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/UploadResponse'}
+    delete:
+      summary: 取消未完成上传
+      security: [{session: []}]
+      responses:
+        '202': {$ref: '#/components/responses/UploadResponse'}
+  /videos/uploads/{uploadId}/parts/{partNumber}/url:
+    parameters:
+      - {in: path, name: uploadId, required: true, schema: {type: string}}
+      - {in: path, name: partNumber, required: true, schema: {type: integer, minimum: 1, maximum: 10000}}
+    post:
+      summary: 获取直接上传指定分片的短时签名地址
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 签名上传地址
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Envelope'}
+                  - {type: object, properties: {data: {$ref: '#/components/schemas/PartUrl'}}}
+  /videos/uploads/{uploadId}/complete:
+    parameters: [{in: path, name: uploadId, required: true, schema: {type: string}}]
+    post:
+      summary: 确认分片并异步合并、校验
+      security: [{session: []}]
+      responses:
+        '202': {$ref: '#/components/responses/UploadResponse'}
+  /videos:
+    get:
+      summary: 查询本人的视频
+      security: [{session: []}]
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {in: query, name: status, schema: {type: string, enum: [PENDING_REVIEW, DELETING]}}
+      responses:
+        '200': {$ref: '#/components/responses/VideoPageResponse'}
+  /videos/{videoId}:
+    parameters: [{in: path, name: videoId, required: true, schema: {type: integer, format: int64, minimum: 1}}]
+    get:
+      summary: 查询本人视频详情
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/VideoResponse'}
+    delete:
+      summary: 请求删除本人视频
+      security: [{session: []}]
+      responses:
+        '202': {$ref: '#/components/responses/GenericResponse'}
+  /videos/{videoId}/source-url:
+    parameters: [{in: path, name: videoId, required: true, schema: {type: integer, format: int64, minimum: 1}}]
+    get:
+      summary: 获取本人原视频的短时读取地址
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/GenericResponse'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: VCSESSION}
+  schemas:
+    Envelope:
+      type: object
+      required: [code, message, data, details, requestId, timestamp]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {type: object, nullable: true}
+        details: {type: array, items: {type: object}}
+        requestId: {type: string, format: uuid}
+        timestamp: {type: string, format: date-time}
+    Part:
+      type: object
+      required: [partNumber, sizeBytes]
+      properties:
+        partNumber: {type: integer}
+        sizeBytes: {type: integer, format: int64}
+    Upload:
+      type: object
+      required: [uploadId, clientRequestId, fileName, sizeBytes, partSizeBytes, partCount, uploadedParts, missingParts, status, createdAt, updatedAt, expiresAt]
+      properties:
+        uploadId: {type: string}
+        clientRequestId: {type: string, format: uuid}
+        fileName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        partSizeBytes: {type: integer, format: int64}
+        partCount: {type: integer}
+        uploadedParts: {type: array, items: {$ref: '#/components/schemas/Part'}}
+        missingParts: {type: array, items: {type: integer}}
+        status: {type: string, enum: [UPLOADING, COMPLETING, VERIFYING, READY, FAILED, CANCELLING, CANCELLED, EXPIRED]}
+        videoId: {type: string, nullable: true}
+        failureCode: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+    Video:
+      type: object
+      properties:
+        videoId: {type: string}
+        ownerId: {type: string}
+        fileName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        durationMs: {type: integer, format: int64}
+        format: {type: string}
+        videoCodec: {type: string}
+        audioTracks: {type: array, items: {type: object}}
+        version: {type: integer}
+        status: {type: string, enum: [PENDING_REVIEW, DELETING]}
+        createdAt: {type: string, format: date-time}
+    PartUrl:
+      type: object
+      properties:
+        method: {type: string, enum: [PUT]}
+        url: {type: string, format: uri}
+        requiredHeaders: {type: object}
+        expiresAt: {type: string, format: date-time}
+    VideoPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Video'}}
+        page: {type: integer}
+        pageSize: {type: integer}
+        total: {type: integer, format: int64}
+  responses:
+    GenericResponse: {description: 统一 JSON 响应, content: {application/json: {schema: {$ref: '#/components/schemas/Envelope'}}}}
+    UploadResponse: {description: 上传状态, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/Upload'}}}]}}}}
+    VideoResponse: {description: 视频详情, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/Video'}}}]}}}}
+    VideoPageResponse: {description: 视频列表, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/VideoPage'}}}]}}}}

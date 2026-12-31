@@ -1,0 +1,52 @@
+CREATE TABLE video_uploads (
+ id VARCHAR(36) PRIMARY KEY,
+ owner_id BIGINT NOT NULL,
+ client_request_id VARCHAR(36) NOT NULL,
+ file_name VARCHAR(255) NOT NULL,
+ content_type VARCHAR(128) NOT NULL,
+ size_bytes BIGINT NOT NULL,
+ part_size_bytes BIGINT NOT NULL,
+ part_count INT NOT NULL,
+ client_fingerprint VARCHAR(128),
+ object_key VARCHAR(512) NOT NULL,
+ storage_upload_id VARCHAR(512),
+ status VARCHAR(24) NOT NULL,
+ video_id BIGINT,
+ failure_code VARCHAR(64),
+ attempts INT NOT NULL DEFAULT 0,
+ lease_until DATETIME(3),
+ created_at DATETIME(3) NOT NULL,
+ updated_at DATETIME(3) NOT NULL,
+ expires_at DATETIME(3) NOT NULL,
+ UNIQUE KEY uk_upload_request (owner_id, client_request_id),
+ UNIQUE KEY uk_upload_object (object_key),
+ KEY idx_upload_worker (status, lease_until),
+ KEY idx_upload_expiry (status, expires_at)
+);
+CREATE TABLE videos (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ owner_id BIGINT NOT NULL,
+ upload_id VARCHAR(36) NOT NULL,
+ file_name VARCHAR(255) NOT NULL,
+ object_key VARCHAR(512) NOT NULL,
+ size_bytes BIGINT NOT NULL,
+ duration_ms BIGINT NOT NULL,
+ format_name VARCHAR(128) NOT NULL,
+ video_codec VARCHAR(128) NOT NULL,
+ audio_tracks JSON NOT NULL,
+ version INT NOT NULL DEFAULT 0,
+ status VARCHAR(24) NOT NULL,
+ created_at DATETIME(3) NOT NULL,
+ deleted_at DATETIME(3),
+ UNIQUE KEY uk_video_upload (upload_id),
+ KEY idx_video_owner (owner_id, status, id)
+);
+CREATE TABLE media_events (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ event_key VARCHAR(128) NOT NULL,
+ event_type VARCHAR(64) NOT NULL,
+ video_id BIGINT NOT NULL,
+ status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+ created_at DATETIME(3) NOT NULL,
+ UNIQUE KEY uk_media_event (event_key)
+);

@@ -1,0 +1,82 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        name: VCSESSION
+        http-only: true
+        secure: ${SESSION_COOKIE_SECURE:true}
+        same-site: lax
+        path: /
+      timeout: 30m
+spring:
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/videocheak?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${DB_USER:videocheak}
+    password: ${DB_PASSWORD:}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:videocheak}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: ${REVIEW_GLOBAL_CONCURRENCY:4}
+        concurrency: 1
+        max-concurrency: ${REVIEW_GLOBAL_CONCURRENCY:4}
+  session:
+    store-type: redis
+    redis:
+      repository-type: indexed
+      namespace: videocheak:session
+  flyway:
+    enabled: true
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+app:
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:true}
+  session-absolute-hours: 12
+  review:
+    rule-version: ${REVIEW_RULE_VERSION:v1}
+    max-attempts: ${REVIEW_MAX_ATTEMPTS:3}
+    lease-seconds: ${REVIEW_LEASE_SECONDS:300}
+    global-concurrency: ${REVIEW_GLOBAL_CONCURRENCY:4}
+    per-video-concurrency: ${REVIEW_PER_VIDEO_CONCURRENCY:2}
+  analysis:
+    version: ${ANALYSIS_VERSION:v1}
+    ffmpeg: ${FFMPEG_PATH:ffmpeg}
+    inference-url: ${INFERENCE_URL:http://127.0.0.1:8091}
+    evidence-retention-days: ${EVIDENCE_RETENTION_DAYS:30}
+  agent:
+    version: ${AGENT_VERSION:v2}
+    model-url: ${AGENT_MODEL_URL:}
+    model-name: ${AGENT_MODEL_NAME:}
+    api-key: ${AGENT_API_KEY:}
+    batch-size: ${AGENT_BATCH_SIZE:10}
+    max-candidates: ${AGENT_MAX_CANDIDATES:300}
+  media:
+    endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+    bucket: ${MINIO_BUCKET:videocheak-private}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+    max-size-bytes: ${VIDEO_MAX_SIZE_BYTES:21474836480}
+    part-size-bytes: ${VIDEO_PART_SIZE_BYTES:33554432}
+    ffprobe: ${FFPROBE_PATH:ffprobe}
+    failed-original-retention-hours: ${VIDEO_FAILED_RETENTION_HOURS:24}

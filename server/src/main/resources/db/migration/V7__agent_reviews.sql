@@ -1,0 +1,61 @@
+CREATE TABLE agent_reviews (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    task_id BIGINT NOT NULL,
+    video_id BIGINT NOT NULL,
+    video_version INT NOT NULL,
+    analysis_task_id BIGINT NOT NULL,
+    analysis_version VARCHAR(64) NOT NULL,
+    rule_version VARCHAR(64) NOT NULL,
+    agent_version VARCHAR(64) NOT NULL,
+    model_version VARCHAR(128) NOT NULL,
+    generation INT NOT NULL,
+    execution_attempt INT NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    recommendation VARCHAR(32),
+    assessment_count INT NOT NULL DEFAULT 0,
+    coverage_status VARCHAR(24) NOT NULL,
+    failure_code VARCHAR(64),
+    reason TEXT,
+    unresolved_questions JSON,
+    unprocessed_ranges JSON,
+    created_at DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    started_at DATETIME(3),
+    completed_at DATETIME(3),
+    UNIQUE KEY uk_agent_review_task (task_id),
+    KEY idx_agent_review_analysis (analysis_task_id)
+);
+
+CREATE TABLE agent_assessments (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    agent_review_id BIGINT NOT NULL,
+    candidate_id BIGINT NOT NULL,
+    start_ms BIGINT NOT NULL,
+    end_ms BIGINT NOT NULL,
+    context_start_ms BIGINT NOT NULL,
+    context_end_ms BIGINT NOT NULL,
+    recommendation VARCHAR(32) NOT NULL,
+    rule_ids JSON NOT NULL,
+    evidence_ids JSON NOT NULL,
+    counter_evidence_ids JSON NOT NULL,
+    unresolved_questions JSON NOT NULL,
+    coverage_limitations JSON NOT NULL,
+    reason TEXT NOT NULL,
+    exception_considered VARCHAR(500),
+    UNIQUE KEY uk_agent_assessment_candidate (agent_review_id, candidate_id),
+    KEY idx_agent_assessment_time (agent_review_id, start_ms, id)
+);
+
+CREATE TABLE agent_trace_events (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    agent_review_id BIGINT NOT NULL,
+    step INT NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    tool_name VARCHAR(64),
+    duration_ms BIGINT,
+    input_tokens INT,
+    output_tokens INT,
+    status VARCHAR(24) NOT NULL,
+    error_code VARCHAR(64),
+    created_at DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
+    KEY idx_agent_trace (agent_review_id, step, id)
+);

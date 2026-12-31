@@ -1,0 +1,91 @@
+openapi: 3.0.3
+info:
+  title: VIDEOCHEAK Agent 辅助判定 API
+  version: 0.1.0
+  description: 广告引流建议查询。后台任务由 RabbitMQ TASK_RUN 驱动；候选分批处理并持久化进度。
+servers:
+  - url: /api/v1
+paths:
+  /agent-reviews/{agentReviewId}:
+    get:
+      summary: 查询 Agent 运行状态、候选总数和已完成数量
+      parameters:
+        - $ref: '#/components/parameters/agentReviewId'
+      responses:
+        '200': {description: data 为 AgentReviewSummary}
+        '404': {description: 不存在或无权查看}
+  /agent-reviews/{agentReviewId}/assessments:
+    get:
+      summary: 分页查询逐候选判断
+      parameters:
+        - $ref: '#/components/parameters/agentReviewId'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - in: query
+          name: recommendation
+          schema:
+            type: string
+            enum: [VIOLATION, ALLOW, REVIEW_REQUIRED, ANALYSIS_INCOMPLETE]
+      responses:
+        '200': {description: data 为 items、page、pageSize、total}
+        '400': {description: 分页或筛选值无效}
+        '404': {description: 不存在或无权查看}
+  /agent-reviews/{agentReviewId}/assessments/{candidateId}:
+    get:
+      summary: 查询候选的理由、证据引用和待确认问题
+      parameters:
+        - $ref: '#/components/parameters/agentReviewId'
+        - in: path
+          name: candidateId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200': {description: data 为 CandidateAssessment}
+        '404': {description: 不存在或无权查看}
+  /agent-reviews/{agentReviewId}/report:
+    get:
+      summary: 查询整视频广告引流建议及候选处理预算
+      parameters:
+        - $ref: '#/components/parameters/agentReviewId'
+      responses:
+        '200': {description: data 为 AgentReviewReport}
+        '404': {description: 不存在或无权查看}
+        '409': {description: 报告尚未生成}
+  /agent-reviews/{agentReviewId}/rescans/{rescanId}:
+    get:
+      summary: 查询定向补查材料与短时截图地址
+      parameters:
+        - $ref: '#/components/parameters/agentReviewId'
+        - in: path
+          name: rescanId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200': {description: data 为补查时间段、识别文本、命中项和截图地址}
+        '404': {description: 不存在或无权查看}
+  /admin/agent-reviews/{agentReviewId}/trace:
+    get:
+      summary: 查询脱敏工具与模型运行轨迹（仅管理员）
+      parameters:
+        - $ref: '#/components/parameters/agentReviewId'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200': {description: data 为 items、page、pageSize、total}
+        '403': {description: 非管理员}
+        '404': {description: 任务不存在}
+components:
+  parameters:
+    agentReviewId:
+      in: path
+      name: agentReviewId
+      required: true
+      schema: {type: integer, format: int64}
+    page:
+      in: query
+      name: page
+      schema: {type: integer, minimum: 1, maximum: 10000, default: 1}
+    pageSize:
+      in: query
+      name: pageSize
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}

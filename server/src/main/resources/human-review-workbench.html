@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>视频人工审核工作台</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#202530;background:#f6f8fb}
+section{background:white;border:1px solid #dce2eb;border-radius:10px;padding:18px;margin:16px 0}
+button,input,select,textarea{font:inherit;padding:7px;margin:4px}button{cursor:pointer}
+video{width:100%;max-height:520px;background:black}textarea{width:95%;min-height:70px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.muted{color:#667085}
+#message{white-space:pre-wrap;color:#a52834}.item{border-bottom:1px solid #eee;padding:8px}
+pre{white-space:pre-wrap;max-height:300px;overflow:auto;background:#f6f8fb;padding:12px}
+</style>
+</head>
+<body>
+<h1>视频人工审核工作台</h1>
+<p class="muted">三名不同审核员独立审核；意见不一致时由第四人裁决。审核前请观看完整视频并检查四类内容。</p>
+<section id="loginPanel"><h2>登录</h2><input id="username" placeholder="审核员用户名" autocomplete="username"><input id="password" type="password" placeholder="密码" autocomplete="current-password"><button id="login">登录</button></section>
+<section><div class="row"><h2>待审队列</h2><select id="queue"><option value="INITIAL">初审</option><option value="ARBITRATION">第四人裁决</option></select><button id="refresh">刷新</button><button id="mine">我的席位</button></div><div id="cases"></div></section>
+<section id="casePanel" hidden><h2 id="caseTitle"></h2><p id="caseMeta"></p><video id="video" controls></video><div class="row"><button id="renew">续约 20 分钟</button><span id="lease"></span></div><div class="row"><select id="faultReason"><option value="UNPLAYABLE">视频无法播放</option><option value="MISSING_MATERIAL">材料缺失</option><option value="TECHNICAL_ERROR">技术故障</option></select><input id="faultDescription" placeholder="故障说明"><button id="fault">报障并暂停案件</button></div><h3>四类检查</h3><label><input type="checkbox" class="check" value="SEXUAL_CONTENT">鉴黄</label><label><input type="checkbox" class="check" value="VIOLENCE_POLITICS">暴恐涉政</label><label><input type="checkbox" class="check" value="AD_DIVERSION">广告引流</label><label><input type="checkbox" class="check" value="BAD_VISUAL">不良画面</label><h3>模块四线索与处理缺口</h3><pre id="signals"></pre><h3>审核结论</h3><div class="row"><select id="decision"><option value="PASS">通过</option><option value="REJECT">驳回</option></select><select id="reasonCode"><option value="">原因类别</option><option value="SEXUAL_CONTENT">鉴黄</option><option value="VIOLENCE_POLITICS">暴恐涉政</option><option value="AD_DIVERSION">广告引流</option><option value="BAD_VISUAL">不良画面</option><option value="OTHER">其他</option></select></div><textarea id="reason" placeholder="驳回理由"></textarea><div class="row"><select id="evidenceCategory"><option value="AD_DIVERSION">证据类别：广告引流</option><option value="SEXUAL_CONTENT">鉴黄</option><option value="VIOLENCE_POLITICS">暴恐涉政</option><option value="BAD_VISUAL">不良画面</option></select><input id="startMs" type="number" min="0" placeholder="证据开始毫秒"><input id="endMs" type="number" min="1" placeholder="证据结束毫秒"><input id="note" placeholder="证据说明"></div><button id="submit">提交不可更改的审核票</button></section>
+<p id="message" role="status"></p>
+<script>
+const api='/api/v1';let csrf='',active=null;
+const $=id=>document.getElementById(id);
+async function request(path,method='GET',body){
+  if(method!=='GET'&&!csrf) await token();
+  const response=await fetch(api+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...(method==='GET'?{}:{'X-CSRF-TOKEN':csrf})},body:body?JSON.stringify(body):undefined});
+  const value=await response.json();
+  if(!response.ok) throw Error(value.code+': '+value.message);
+  return value.data;
+}
+async function token(){const response=await fetch(api+'/auth/csrf',{credentials:'same-origin'});const value=await response.json();csrf=value.data.token;}
+async function run(work){try{$('message').textContent='';await work();}catch(error){$('message').textContent=String(error);}}
+async function refresh(){const data=await request('/human-review-cases?queue='+$('queue').value);const root=$('cases');root.replaceChildren();for(const item of data.items){const line=document.createElement('div');line.className='item';line.textContent='案件 '+item.caseId+' · 视频 '+item.videoId+' · '+Math.round(item.durationMs/60000)+' 分钟 · 可领席位 '+item.availableSlots+' ';const button=document.createElement('button');button.textContent='领取';button.onclick=()=>run(async()=>{await request('/human-review-cases/'+item.caseId+'/claim','POST',{clientRequestId:crypto.randomUUID()});await openCase(item.caseId);await refresh();});line.append(button);root.append(line);}}
+async function openCase(caseId){const data=await request('/human-review-cases/'+caseId);active=data;$('casePanel').hidden=false;$('caseTitle').textContent='案件 '+caseId+' · 视频 '+data.videoId;$('caseMeta').textContent='阶段 '+data.phase+' · 状态 '+data.caseStatus+' · Agent 建议 '+(data.agentRecommendation??'缺失，仅供参考');$('video').src=data.playbackUrl;$('lease').textContent=data.assignment?'租约到期 '+data.assignment.leaseUntil:'无有效席位';$('signals').textContent=JSON.stringify({unprocessedRanges:data.unprocessedRanges,evidenceTimeline:data.evidenceTimeline,timelineTruncated:data.timelineTruncated,priorVotes:data.priorVotes},null,2);}
+$('login').onclick=()=>run(async()=>{await token();await request('/auth/login','POST',{username:$('username').value,password:$('password').value});$('password').value='';await token();$('loginPanel').hidden=true;await refresh();});
+$('refresh').onclick=()=>run(refresh);$('queue').onchange=()=>run(refresh);
+$('mine').onclick=()=>run(async()=>{
+  const data=await request('/human-review-assignments/mine?status=CLAIMED');
+  const root=$('cases');root.replaceChildren();
+  for(const item of data.items){
+    const line=document.createElement('div');line.className='item';
+    const open=document.createElement('button');
+    open.textContent='继续案件 '+item.caseId+' / 席位 '+item.slot;
+    open.onclick=()=>run(()=>openCase(item.caseId));line.append(open);
+    const fault=document.createElement('button');fault.textContent='无法打开？报障';
+    fault.onclick=()=>run(async()=>{
+      const description=prompt('请简述无法审核的原因');
+      if(!description)return;
+      await request('/human-review-assignments/'+item.assignmentId+'/fault',
+        'POST',{reason:'UNPLAYABLE',description});
+      $('message').textContent='案件已暂停，等待管理员处理';
+      line.remove();
+    });
+    line.append(fault);root.append(line);
+  }
+});
+$('renew').onclick=()=>run(async()=>{if(!active?.assignment)throw Error('请先领取席位');await request('/human-review-assignments/'+active.assignment.assignmentId+'/renew','POST',{version:active.assignment.version});await openCase(active.caseId);});
+$('fault').onclick=()=>run(async()=>{if(!active?.assignment)throw Error('请先领取席位');if(!confirm('报障后案件将暂停，等待管理员处理。确认吗？'))return;const data=await request('/human-review-assignments/'+active.assignment.assignmentId+'/fault','POST',{reason:$('faultReason').value,description:$('faultDescription').value});$('message').textContent='已报障：'+JSON.stringify(data);$('casePanel').hidden=true;await refresh();});
+$('submit').onclick=()=>run(async()=>{if(!active?.assignment)throw Error('请先领取席位');const checked=[...document.querySelectorAll('.check:checked')].map(x=>x.value);if(checked.length!==4)throw Error('请先完成四类检查');const decision=$('decision').value;const evidence=decision==='REJECT'?[{startMs:Number($('startMs').value),endMs:Number($('endMs').value),category:$('evidenceCategory').value,note:$('note').value,analysisEvidenceId:null}]:[];if(decision==='REJECT'&&(!confirm('确认提交驳回票？')||!$('startMs').value||!$('endMs').value))return;if(decision==='PASS'&&!confirm('确认完整观看并提交通过票？'))return;const result=await request('/human-review-assignments/'+active.assignment.assignmentId+'/decision','POST',{clientRequestId:crypto.randomUUID(),assignmentVersion:active.assignment.version,videoVersion:active.videoVersion,decision,checkedCategories:checked,reasonCode:$('reasonCode').value||null,reason:$('reason').value||null,evidence});$('message').textContent='已提交：'+JSON.stringify(result);$('casePanel').hidden=true;await refresh();});
+run(async()=>{await token();try{await request('/users/me');$('loginPanel').hidden=true;await refresh();}catch{}});
+</script>
+</body>
+</html>

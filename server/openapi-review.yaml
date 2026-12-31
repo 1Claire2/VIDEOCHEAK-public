@@ -1,0 +1,91 @@
+openapi: 3.0.3
+info:
+  title: VideoCheak 审核任务与消息调度
+  version: 0.1.0
+  description: 模块三接口；RabbitMQ 消息与状态约定见 docs/03-审核任务与消息调度模块接口速查.md。
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: VCSESSION}
+    csrf: {type: apiKey, in: header, name: X-CSRF-TOKEN}
+  schemas:
+    TaskSummary:
+      type: object
+      required: [taskId, videoId, videoVersion, reviewRound, ruleVersion, status, currentStage, attempts, maxAttempts, version, createdAt, updatedAt]
+      properties:
+        taskId: {type: string}
+        videoId: {type: string}
+        videoVersion: {type: integer}
+        reviewRound: {type: integer}
+        ruleVersion: {type: string}
+        status: {type: string, enum: [QUEUED, RUNNING, RETRY_WAIT, SUCCEEDED, FAILED, CANCELLED]}
+        currentStage: {type: string, enum: [MEDIA_CHECK]}
+        attempts: {type: integer}
+        maxAttempts: {type: integer}
+        failureCode: {type: string, nullable: true}
+        version: {type: integer}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    Envelope:
+      type: object
+      required: [code, message, data, details, requestId, timestamp]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {type: object, nullable: true}
+        details: {type: array, items: {type: object}}
+        requestId: {type: string}
+        timestamp: {type: string, format: date-time}
+  responses:
+    Task: {description: 任务信息，data 为 TaskSummary 或 TaskDetail, content: {application/json: {schema: {$ref: '#/components/schemas/Envelope'}}}}
+paths:
+  /videos/{videoId}/review-task:
+    get:
+      summary: 查询本人视频的审核任务
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: videoId, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200': {$ref: '#/components/responses/Task'}
+        '202': {description: 任务创建中}
+        '404': {description: 视频不存在或无权访问}
+  /review-tasks:
+    get:
+      summary: 审核员或管理员查询任务列表
+      security: [{session: []}]
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {in: query, name: status, schema: {type: string}}
+        - {in: query, name: videoId, schema: {type: integer, format: int64}}
+      responses:
+        '200': {description: 任务分页，data 含 items/page/pageSize/total}
+  /review-tasks/{taskId}:
+    get:
+      summary: 查询任务详情、阶段与未检查范围
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: taskId, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200': {$ref: '#/components/responses/Task'}
+        '404': {description: 任务不存在或无权访问}
+  /admin/review-tasks/{taskId}/retry:
+    post:
+      summary: 管理员重试失败任务
+      security: [{session: [], csrf: []}]
+      parameters:
+        - {in: path, name: taskId, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, version]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 200}
+                version: {type: integer, minimum: 0}
+      responses:
+        '202': {$ref: '#/components/responses/Task'}
+        '409': {description: 状态或版本冲突}

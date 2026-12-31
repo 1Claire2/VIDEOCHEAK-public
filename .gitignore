@@ -1,0 +1,27 @@
+.idea/
+.m2/
+server/target/
+.env
+*.log
+__pycache__/
+*.pyc
+inference/.venv/
+evaluation/.venv/
+evaluation/raw/
+evaluation/*.adjudicated.csv
+evaluation/predictions.csv
+evaluation/runs.csv
+evaluation/tasks.csv
+evaluation/uploaded_videos.csv
+evaluation/report.json
+evaluation/runs/**/raw_predictions.json
+evaluation/runs/**/result.json
+evaluation/runs/backend-upload-20m-*/
+
+# Local evaluation data
+/evaluation/*.csv
+!/evaluation/*.template.csv
+/evaluation/frozen/
+/evaluation/runs/
+/evaluation/human_review_queue.md
+/evaluation/human_review_status.md

@@ -1,0 +1,8 @@
+fastapi==0.168.1
+uvicorn==0.58.0
+numpy==2.3.5
+paddlepaddle==3.3.1
+paddleocr==3.8.0
+funasr==1.4.29
+torch==2.15.0
+kaldi-native-fbank==1.24.0

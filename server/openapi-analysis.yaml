@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: VIDEOCHEAK 广告引流证据采集 API
+  version: 0.1.0
+  description: 模块四的审核员查询接口。后台执行由模块三的 TASK_RUN 消息触发。
+servers:
+  - url: /api/v1
+paths:
+  /analysis-tasks/{analysisTaskId}:
+    get:
+      summary: 查询证据采集任务
+      parameters:
+        - $ref: '#/components/parameters/analysisTaskId'
+      responses:
+        '200':
+          description: 成功；data 为 AnalysisTask
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401': {description: 未登录}
+        '403': {description: 无审核员权限}
+        '404': {description: 任务不存在}
+  /analysis-tasks/{analysisTaskId}/candidates:
+    get:
+      summary: 分页查询候选事件
+      parameters:
+        - $ref: '#/components/parameters/analysisTaskId'
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 1, maximum: 10000, default: 1}
+        - in: query
+          name: pageSize
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [CONTACT, OFF_PLATFORM_CTA, EXTERNAL_CHANNEL, OFFLINE_ADDRESS, MARKETING_PROMISE, CODE]
+      responses:
+        '200':
+          description: 成功；data 为 items、page、pageSize、total
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiResponse'}
+        '400': {description: 查询参数无效}
+        '404': {description: 任务不存在}
+  /analysis-tasks/{analysisTaskId}/candidates/{candidateId}:
+    get:
+      summary: 查询候选事件与证据
+      parameters:
+        - $ref: '#/components/parameters/analysisTaskId'
+        - in: path
+          name: candidateId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功；data 为 Candidate，含 evidence 数组
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiResponse'}
+        '404': {description: 候选事件不存在}
+  /analysis-tasks/{analysisTaskId}/coverage:
+    get:
+      summary: 查询时间段分析覆盖情况
+      parameters:
+        - $ref: '#/components/parameters/analysisTaskId'
+      responses:
+        '200':
+          description: 成功；data 为 status 和 intervals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiResponse'}
+        '404': {description: 任务不存在}
+  /analysis-tasks/{analysisTaskId}/context:
+    get:
+      summary: 按视频时间查询 OCR 与 ASR 上下文（包含未命中规则的文本）
+      parameters:
+        - $ref: '#/components/parameters/analysisTaskId'
+        - in: query
+          name: startMs
+          required: true
+          schema: {type: integer, format: int64, minimum: 0}
+        - in: query
+          name: endMs
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: 成功；data 包含 startMs、endMs、status、truncated、items。窗口最长 60 秒，最多返回 200 条；旧任务 status 可为 NOT_AVAILABLE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiResponse'}
+        '400': {description: 时间范围无效或超过 60 秒}
+        '401': {description: 未登录}
+        '403': {description: 无审核员权限}
+        '404': {description: 任务不存在}
+        '409': {description: 分析尚未结束}
+  /analysis-tasks/{analysisTaskId}/evidence/{evidenceId}/url:
+    get:
+      summary: 获取私有证据的短时读取地址
+      parameters:
+        - $ref: '#/components/parameters/analysisTaskId'
+        - in: path
+          name: evidenceId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功；data 含 url、expiresAt、contentType
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApiResponse'}
+        '404': {description: 证据不存在或无图像}
+        '410': {description: 证据已过期}
+        '503': {description: 对象存储不可用}
+components:
+  parameters:
+    analysisTaskId:
+      in: path
+      name: analysisTaskId
+      required: true
+      schema: {type: integer, format: int64}
+  schemas:
+    ApiResponse:
+      type: object
+      required: [code, message, data, details, requestId, timestamp]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {type: object, nullable: true, additionalProperties: true}
+        details: {type: array, items: {type: object}}
+        requestId: {type: string}
+        timestamp: {type: string, format: date-time}

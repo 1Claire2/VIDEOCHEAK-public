@@ -1,0 +1,221 @@
+openapi: 3.0.3
+info:
+  title: VideoCheak 用户与权限模块
+  version: 0.1.0
+  description: 开发中；完整字段约束和错误码见 docs/01-用户与权限模块开发规范.md。
+servers:
+  - url: /api/v1
+paths:
+  /auth/csrf:
+    get:
+      summary: 获取 CSRF token
+      responses:
+        '200': { $ref: '#/components/responses/CsrfSuccess' }
+  /auth/register:
+    post:
+      summary: 注册上传者
+      requestBody: { $ref: '#/components/requestBodies/Register' }
+      responses:
+        '201': { $ref: '#/components/responses/UserSuccess' }
+        '409': { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      summary: 登录
+      requestBody: { $ref: '#/components/requestBodies/Login' }
+      responses:
+        '200': { $ref: '#/components/responses/LoginSuccess' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      summary: 退出当前会话
+      security: [{ session: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/LogoutSuccess' }
+  /users/me:
+    get:
+      summary: 查看本人资料
+      security: [{ session: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/UserSuccess' }
+    patch:
+      summary: 修改本人昵称
+      security: [{ session: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Name' }
+      responses:
+        '200': { $ref: '#/components/responses/UserSuccess' }
+        '409': { $ref: '#/components/responses/Error' }
+  /users/me/password:
+    post:
+      summary: 修改本人密码
+      security: [{ session: [] }]
+      requestBody: { $ref: '#/components/requestBodies/ChangePassword' }
+      responses:
+        '200': { $ref: '#/components/responses/PasswordSuccess' }
+  /admin/users:
+    get:
+      summary: 管理员查询账号列表
+      security: [{ session: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: username, schema: { type: string } }
+        - { in: query, name: role, schema: { $ref: '#/components/schemas/Role' } }
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+      responses:
+        '200': { $ref: '#/components/responses/UserPageSuccess' }
+    post:
+      summary: 管理员创建普通账号
+      security: [{ session: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Create' }
+      responses:
+        '201': { $ref: '#/components/responses/UserSuccess' }
+  /admin/users/{id}:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      summary: 管理员查询账号详情
+      security: [{ session: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/UserSuccess' }
+  /admin/users/{id}/role:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    patch:
+      summary: 管理员修改角色
+      security: [{ session: [] }]
+      requestBody: { $ref: '#/components/requestBodies/RoleChange' }
+      responses:
+        '200': { $ref: '#/components/responses/UserSuccess' }
+  /admin/users/{id}/status:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    patch:
+      summary: 管理员启用或禁用账号
+      security: [{ session: [] }]
+      requestBody: { $ref: '#/components/requestBodies/StatusChange' }
+      responses:
+        '200': { $ref: '#/components/responses/UserSuccess' }
+  /admin/users/{id}/password-reset-tickets:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    post:
+      summary: 签发重置密码票据
+      security: [{ session: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Ticket' }
+      responses:
+        '201': { $ref: '#/components/responses/TicketSuccess' }
+  /auth/password-resets:
+    post:
+      summary: 使用重置密码票据
+      requestBody: { $ref: '#/components/requestBodies/Reset' }
+      responses:
+        '200': { $ref: '#/components/responses/ResetSuccess' }
+  /admin/audit-logs:
+    get:
+      summary: 管理员查询安全审计
+      security: [{ session: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { $ref: '#/components/responses/AuditPageSuccess' }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: VCSESSION }
+  parameters:
+    UserId: { in: path, name: id, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+  schemas:
+    Role: { type: string, enum: [UPLOADER, REVIEWER, ADMIN] }
+    Status: { type: string, enum: [ACTIVE, DISABLED] }
+    UserView:
+      type: object
+      required: [id, username, displayName, role, status, mustChangePassword, version, createdAt, updatedAt, lastLoginAt]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        displayName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/Status' }
+        mustChangePassword: { type: boolean }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+    Envelope:
+      type: object
+      required: [code, message, data, details, requestId, timestamp]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        data: { type: object, nullable: true, additionalProperties: true }
+        details: { type: array, items: { type: object } }
+        requestId: { type: string, format: uuid }
+        timestamp: { type: string, format: date-time }
+    CsrfData:
+      type: object
+      required: [headerName, token]
+      properties:
+        headerName: { type: string, enum: [X-CSRF-TOKEN] }
+        token: { type: string }
+    LoginData:
+      type: object
+      required: [user, sessionIdleTimeoutSeconds, sessionAbsoluteExpiresAt]
+      properties:
+        user: { $ref: '#/components/schemas/UserView' }
+        sessionIdleTimeoutSeconds: { type: integer, minimum: 1 }
+        sessionAbsoluteExpiresAt: { type: string, format: date-time }
+    UserPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/UserView' } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+    TicketData:
+      type: object
+      required: [resetToken, expiresAt, userVersion]
+      properties:
+        resetToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+        userVersion: { type: integer, minimum: 0 }
+    AuditView:
+      type: object
+      required: [id, actorUserId, targetUserId, action, result, reasonCode, changeReason, changes, requestId, occurredAt]
+      properties:
+        id: { type: string }
+        actorUserId: { type: string, nullable: true }
+        targetUserId: { type: string, nullable: true }
+        action: { type: string }
+        result: { type: string, enum: [SUCCESS, FAILURE, NO_CHANGE] }
+        reasonCode: { type: string, nullable: true }
+        changeReason: { type: string, nullable: true }
+        changes: { type: object }
+        requestId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+    AuditPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditView' } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+  responses:
+    Success: { description: 操作成功, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } }
+    Error: { description: 操作失败, content: { application/json: { schema: { $ref: '#/components/schemas/Envelope' } } } }
+    CsrfSuccess: { description: CSRF token, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/CsrfData' } } } ] } } } }
+    UserSuccess: { description: 用户资料, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/UserView' } } } ] } } } }
+    LoginSuccess: { description: 登录成功, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/LoginData' } } } ] } } } }
+    LogoutSuccess: { description: 退出成功, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { type: object, required: [loggedOut], properties: { loggedOut: { type: boolean } } } } } ] } } } }
+    PasswordSuccess: { description: 密码已修改, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { type: object, required: [passwordChanged, reauthenticationRequired], properties: { passwordChanged: { type: boolean }, reauthenticationRequired: { type: boolean } } } } } ] } } } }
+    UserPageSuccess: { description: 用户列表, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/UserPage' } } } ] } } } }
+    TicketSuccess: { description: 一次性重置票据, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/TicketData' } } } ] } } } }
+    ResetSuccess: { description: 密码已重置, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { type: object, required: [passwordReset, reauthenticationRequired], properties: { passwordReset: { type: boolean }, reauthenticationRequired: { type: boolean } } } } } ] } } } }
+    AuditPageSuccess: { description: 审计列表, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/Envelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/AuditPage' } } } ] } } } }
+  requestBodies:
+    Register: { required: true, content: { application/json: { schema: { type: object, required: [username, displayName, password], additionalProperties: false, properties: { username: { type: string }, displayName: { type: string }, password: { type: string } } } } } }
+    Login: { required: true, content: { application/json: { schema: { type: object, required: [username, password], additionalProperties: false, properties: { username: { type: string }, password: { type: string } } } } } }
+    Name: { required: true, content: { application/json: { schema: { type: object, required: [displayName, version], additionalProperties: false, properties: { displayName: { type: string }, version: { type: integer } } } } } }
+    ChangePassword: { required: true, content: { application/json: { schema: { type: object, required: [currentPassword, newPassword, version], additionalProperties: false, properties: { currentPassword: { type: string }, newPassword: { type: string }, version: { type: integer } } } } } }
+    Create: { required: true, content: { application/json: { schema: { type: object, required: [username, displayName, role, initialPassword], additionalProperties: false, properties: { username: { type: string }, displayName: { type: string }, role: { type: string, enum: [UPLOADER, REVIEWER] }, initialPassword: { type: string } } } } } }
+    RoleChange: { required: true, content: { application/json: { schema: { type: object, required: [role, version, reason], additionalProperties: false, properties: { role: { type: string, enum: [UPLOADER, REVIEWER] }, version: { type: integer }, reason: { type: string } } } } } }
+    StatusChange: { required: true, content: { application/json: { schema: { type: object, required: [status, version, reason], additionalProperties: false, properties: { status: { $ref: '#/components/schemas/Status' }, version: { type: integer }, reason: { type: string } } } } } }
+    Ticket: { required: true, content: { application/json: { schema: { type: object, required: [version, reason], additionalProperties: false, properties: { version: { type: integer }, reason: { type: string } } } } } }
+    Reset: { required: true, content: { application/json: { schema: { type: object, required: [resetToken, newPassword], additionalProperties: false, properties: { resetToken: { type: string }, newPassword: { type: string } } } } } }
